@@ -909,7 +909,7 @@ function renderPlayerList() {
     ? rows.slice(0, LIST_LIMIT).map((p) => {
         const k = p.toLowerCase();
         const aliases = (plist.aliases[p] ?? []).map((a) =>
-          `<span class="alias" title="Also detected as “${esc(a)}”">aka ${esc(a)}<button type="button" data-remove-alias="${esc(a)}" data-player="${esc(p)}" title="Remove alias" aria-label="Remove alias ${esc(a)}">×</button></span>`).join('');
+          `<span class="alias" title="Also detected as “${esc(a)}”">${esc(a)}<button type="button" data-remove-alias="${esc(a)}" data-player="${esc(p)}" title="Remove alias" aria-label="Remove alias ${esc(a)}">×</button></span>`).join('');
         const aliasForm = plist.aliasFor === p
           ? `<form class="alias-form" data-player="${esc(p)}"><input name="alias" placeholder="Also detect ${esc(p)} as…" aria-label="New alias for ${esc(p)}" maxlength="60" autocomplete="off" required /><button class="btn primary" type="submit">Add</button><button class="btn" type="button" data-alias-cancel>Cancel</button></form>`
           : '';
