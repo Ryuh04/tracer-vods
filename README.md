@@ -12,7 +12,7 @@ A Windows app for browsing Overwatch VODs from a YouTube playlist, plus videos o
 - Finds the player and map from each title. Videos without a map in the title are split by their YouTube chapters, and picking a map jumps straight to it.
 - Plays videos inside the app, at the highest quality YouTube offers.
 - **Edit tags** on any video to fix or add players and maps (with optional start times).
-- **Player list** (profile button): the names used to recognise players, based on [Liquipedia](https://liquipedia.net/overwatch/Portal:Players) (CC-BY-SA). Add or remove players.
+- **Player list** (profile button): the names used to recognise players, based on [Liquipedia](https://liquipedia.net/overwatch/Portal:Players) (CC-BY-SA). Add or remove players, and give a player **aliases** (e.g. "kev" for Kevster) that are detected as their main name.
 - **Linked folders** (folder button): show `.mp4`, `.m4v`, `.mov`, `.webm` and `.mkv` files from your PC alongside the playlist.
 - **Update button** (download icon): turns green when a newer version is released.
 

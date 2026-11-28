@@ -205,13 +205,15 @@ let PLAYER_LOOKUP = [];
 let PLAYER_ANYWHERE = [];
 
 // Rebuilds title matching from a player list. The local server calls this
-// with the Liquipedia list plus/minus the user's own changes.
-export function setPlayerList(list) {
-  PLAYER_LOOKUP = list
-    .map((p) => [norm(p), p])
+// with the Liquipedia list plus/minus the user's own changes, and aliases
+// ({ "Kevster": ["kev"] }) that are detected as the main name.
+export function setPlayerList(list, aliases = {}) {
+  const aliasEntries = Object.entries(aliases).flatMap(([player, names]) => names.map((a) => [norm(a), player]));
+  PLAYER_LOOKUP = [...list.map((p) => [norm(p), p]), ...aliasEntries]
     .filter(([key]) => key.trim() && !COMMON_WORDS.has(key.trim()))
     .sort((a, b) => b[0].length - a[0].length);
-  PLAYER_ANYWHERE = PLAYER_LOOKUP.filter(([key, p]) => p.length > 2 && !MAP_WORDS.has(key.trim()));
+  // Short names (2 letters or fewer) only count at the start of a title.
+  PLAYER_ANYWHERE = PLAYER_LOOKUP.filter(([key]) => key.trim().length > 2 && !MAP_WORDS.has(key.trim()));
 }
 setPlayerList(PLAYERS);
 

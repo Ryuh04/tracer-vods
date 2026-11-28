@@ -116,12 +116,23 @@ export async function startServer({ port = 5180, host = '127.0.0.1', dataDir = h
 
   // The player list = Liquipedia's list + players the user added - ones they removed
   // (custom-players.json). It drives both title matching and the tag suggestions.
+  // aliases: { "Kevster": ["kev"] } — other names a player is detected by; the
+  // main name is what shows in filters and tags.
   const customFile = path.join(dataDir, 'custom-players.json');
-  let custom = { added: [], removed: [] };
+  let custom = { added: [], removed: [], aliases: {} };
   try {
     custom = { ...custom, ...JSON.parse(await fs.readFile(customFile, 'utf8')) };
   } catch {}
   const key = (name) => name.toLowerCase();
+  // Main name for a player name or alias (any capitalisation), else null.
+  function resolvePlayer(name) {
+    const k = key(name);
+    const direct = playerList().find((p) => key(p) === k);
+    if (direct) return direct;
+    for (const [player, list] of Object.entries(custom.aliases)) if (list.some((a) => key(a) === k)) return player;
+    return null;
+  }
+  const applyPlayerList = () => setPlayerList(playerList(), custom.aliases);
   function playerList() {
     const removed = new Set(custom.removed.map(key));
     const seen = new Set();
@@ -134,7 +145,7 @@ export async function startServer({ port = 5180, host = '127.0.0.1', dataDir = h
     return list.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
   }
   async function saveCustom() {
-    setPlayerList(playerList());
+    applyPlayerList();
     await fs.writeFile(customFile, JSON.stringify(custom, null, 1));
   }
   // Returns false when nothing changed (already listed / not listed).
@@ -143,20 +154,43 @@ export async function startServer({ port = 5180, host = '127.0.0.1', dataDir = h
     if (!name || name === 'Other') return false;
     const wasRemoved = custom.removed.some((p) => key(p) === key(name));
     if (wasRemoved) custom.removed = custom.removed.filter((p) => key(p) !== key(name));
-    else if (playerList().some((p) => key(p) === key(name))) return false;
+    else if (resolvePlayer(name)) return false; // already a player, or an alias of one
     else custom.added.push(name);
     await saveCustom();
     return true;
   }
   async function removePlayer(raw) {
     const name = cleanName(raw);
-    if (!playerList().some((p) => key(p) === key(name))) return false;
+    const player = playerList().find((p) => key(p) === key(name));
+    if (!player) return false;
     custom.added = custom.added.filter((p) => key(p) !== key(name));
     if (PLAYERS.some((p) => key(p) === key(name))) custom.removed.push(name);
+    delete custom.aliases[player];
     await saveCustom();
     return true;
   }
-  setPlayerList(playerList());
+  async function addAlias(rawPlayer, rawAlias) {
+    const player = playerList().find((p) => key(p) === key(cleanName(rawPlayer)));
+    const alias = cleanName(rawAlias);
+    if (!player) throw new Error('That player is not in the list.');
+    if (!alias || alias === 'Other') throw new Error('Type an alias first.');
+    const taken = resolvePlayer(alias);
+    if (taken === player) return false;
+    if (taken) throw new Error(`"${alias}" is already ${key(taken) === key(alias) ? 'a player' : `an alias of ${taken}`}.`);
+    (custom.aliases[player] ??= []).push(alias);
+    await saveCustom();
+    return true;
+  }
+  async function removeAlias(rawPlayer, rawAlias) {
+    const player = Object.keys(custom.aliases).find((p) => key(p) === key(cleanName(rawPlayer)));
+    if (!player) return false;
+    const before = custom.aliases[player].length;
+    custom.aliases[player] = custom.aliases[player].filter((a) => key(a) !== key(cleanName(rawAlias)));
+    if (!custom.aliases[player].length) delete custom.aliases[player];
+    await saveCustom();
+    return (custom.aliases[player]?.length ?? 0) !== before;
+  }
+  applyPlayerList();
 
   // Linked folders of local videos (local-folders.json). Scans are reused for
   // a short while; changing the folder list forces a fresh scan.
@@ -262,7 +296,7 @@ export async function startServer({ port = 5180, host = '127.0.0.1', dataDir = h
       return json(res, 200, { ok: true });
     }
 
-    if (url.pathname === '/api/tag-options') return json(res, 200, { maps: OVERWATCH_MAPS, players: playerList() });
+    if (url.pathname === '/api/tag-options') return json(res, 200, { maps: OVERWATCH_MAPS, players: playerList(), aliases: custom.aliases });
 
     if (url.pathname === '/api/update') {
       try {
@@ -272,15 +306,35 @@ export async function startServer({ port = 5180, host = '127.0.0.1', dataDir = h
       }
     }
 
-    // GET /api/players lists players; POST {name} adds one; DELETE ?name= removes one.
-    if (url.pathname === '/api/players') {
-      if (req.method === 'GET') return json(res, 200, { players: playerList(), added: custom.added });
+    // POST {player, alias} adds an alias; DELETE ?player=&alias= removes one.
+    if (url.pathname === '/api/players/aliases') {
       if (!sameOrigin(req)) return json(res, 403, { error: 'Forbidden' });
       try {
         if (req.method === 'POST') {
           if (!isJson(req)) return json(res, 415, { error: 'Expected JSON' });
-          const changed = await addPlayer(JSON.parse(await readBody(req))?.name);
-          return json(res, 200, { ok: true, changed });
+          const body = JSON.parse(await readBody(req));
+          return json(res, 200, { ok: true, changed: await addAlias(body?.player, body?.alias) });
+        }
+        if (req.method === 'DELETE') {
+          return json(res, 200, { ok: true, changed: await removeAlias(url.searchParams.get('player'), url.searchParams.get('alias')) });
+        }
+        return json(res, 405, { error: 'Method not allowed' });
+      } catch (err) {
+        return json(res, 400, { error: String(err.message || err) });
+      }
+    }
+
+    // GET /api/players lists players; POST {name} adds one; DELETE ?name= removes one.
+    if (url.pathname === '/api/players') {
+      if (req.method === 'GET') return json(res, 200, { players: playerList(), added: custom.added, aliases: custom.aliases });
+      if (!sameOrigin(req)) return json(res, 403, { error: 'Forbidden' });
+      try {
+        if (req.method === 'POST') {
+          if (!isJson(req)) return json(res, 415, { error: 'Expected JSON' });
+          const name = JSON.parse(await readBody(req))?.name;
+          const changed = await addPlayer(name);
+          // existing: the main name it already belongs to (differs when it's an alias)
+          return json(res, 200, { ok: true, changed, existing: changed ? null : resolvePlayer(cleanName(name)) });
         }
         if (req.method === 'DELETE') return json(res, 200, { ok: true, changed: await removePlayer(url.searchParams.get('name')) });
         return json(res, 405, { error: 'Method not allowed' });
@@ -297,9 +351,12 @@ export async function startServer({ port = 5180, host = '127.0.0.1', dataDir = h
       try {
         if (req.method === 'PUT') {
           if (!isJson(req)) return json(res, 415, { error: 'Expected JSON' });
-          overrides[id] = cleanOverride(JSON.parse(await readBody(req)));
-          // A player typed into the tag editor joins the player list.
-          for (const p of overrides[id].players) await addPlayer(p);
+          const edit = cleanOverride(JSON.parse(await readBody(req)));
+          // An alias typed into the tag editor becomes its main name; a
+          // brand-new name joins the player list.
+          edit.players = [...new Set(edit.players.map((p) => resolvePlayer(p) ?? p))];
+          for (const p of edit.players) await addPlayer(p);
+          overrides[id] = edit;
         } else if (req.method === 'DELETE') {
           delete overrides[id];
         } else {

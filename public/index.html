@@ -241,6 +241,25 @@
     border: 0; background: none; color: var(--muted); width: 28px; height: 28px; border-radius: 50%; font-size: 17px; line-height: 1;
   }
   .players button:hover { background: var(--surface-2); color: var(--pin); }
+  .players li { flex-wrap: wrap; }
+  .players .alias {
+    display: inline-flex; align-items: center; gap: 2px; padding: 1px 2px 1px 8px; border-radius: 999px;
+    font-size: 12px; font-weight: 600; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+  .players .alias button { width: 20px; height: 20px; font-size: 14px; }
+  .players .alias-add {
+    width: auto; height: 26px; border-radius: 999px; padding: 0 9px; font-size: 12px; font-weight: 600;
+    opacity: .55; transition: opacity .15s;
+  }
+  .players li:hover .alias-add, .players .alias-add:focus-visible { opacity: 1; }
+  .players .alias-add:hover { color: var(--accent); }
+  .alias-form { flex: 1 1 100%; display: flex; gap: 6px; padding: 4px 6px 4px 0; }
+  .alias-form input {
+    flex: 1; min-width: 0; height: 32px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg);
+    color: var(--text); font: inherit; font-size: 14px; padding: 0 10px;
+  }
+  .players .alias-form .btn { width: auto; height: 32px; border-radius: 999px; padding: 0 12px; font-size: 13px; }
+  .players .alias-form .btn.primary { background: var(--accent); color: var(--accent-ink); }
   .players .more { justify-content: center; color: var(--muted); font-size: 13px; font-weight: 400; padding: 10px; }
   .list-note { margin: 0; font-size: 12px; color: var(--muted); }
   .list-note a { color: inherit; }
@@ -569,8 +588,15 @@ function parseTime(text) {
   const m = t.match(/^(?:(\d+):)?(\d{1,2}):(\d{2})$/);
   return m ? Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) : NaN;
 }
-// Use the list's spelling when the typed name matches one ignoring case.
-const canonical = (name, list) => list?.find((x) => x.toLowerCase() === name.toLowerCase()) ?? name;
+// Use the list's spelling when the typed name matches one ignoring case;
+// a player alias ("kev") becomes its main name ("Kevster").
+function canonical(name, list, aliases = {}) {
+  const k = name.toLowerCase();
+  const direct = list?.find((x) => x.toLowerCase() === k);
+  if (direct) return direct;
+  for (const [player, names] of Object.entries(aliases)) if (names.some((a) => a.toLowerCase() === k)) return player;
+  return name;
+}
 
 async function loadTagOptions() {
   if (tagOptions) return;
@@ -636,7 +662,7 @@ $('#add-map-form').addEventListener('submit', (e) => {
 });
 $('#add-player-form').addEventListener('submit', (e) => {
   e.preventDefault();
-  const name = canonical($('#add-player').value.trim(), tagOptions?.players);
+  const name = canonical($('#add-player').value.trim(), tagOptions?.players, tagOptions?.aliases);
   if (name && !draft.players.some((p) => p.toLowerCase() === name.toLowerCase())) draft.players.push(name);
   e.target.reset();
   renderEditor();
@@ -852,13 +878,16 @@ async function load({ background = false } = {}) {
 // ---------- Player list window ----------
 // Shows the list used for title matching; adding/removing updates it on the
 // server, then reloads the videos so their player tags follow straight away.
-const plist = { players: [], added: [], show: 'all', q: '' };
+// aliases: { "Kevster": ["kev"] } — extra names detected as that player.
+// aliasFor: the player whose "+ alias" field is open.
+const plist = { players: [], added: [], aliases: {}, show: 'all', q: '', aliasFor: null };
 const LIST_LIMIT = 400; // rows drawn at once; search narrows the rest
 
 async function loadPlayerList() {
   const data = await (await fetch('/api/players', { cache: 'no-cache' })).json();
   plist.players = data.players;
   plist.added = data.added;
+  plist.aliases = data.aliases ?? {};
   renderPlayerList();
 }
 function renderPlayerList() {
@@ -869,37 +898,47 @@ function renderPlayerList() {
   const rows = plist.players.filter((p) => {
     const k = p.toLowerCase();
     if (plist.show === 'videos' && !vods[k]) return false;
-    if (plist.show === 'mine' && !mine.has(k)) return false;
-    return !q || k.includes(q);
+    if (plist.show === 'mine' && !mine.has(k) && !plist.aliases[p]) return false;
+    return !q || k.includes(q) || (plist.aliases[p] ?? []).some((a) => a.toLowerCase().includes(q));
   });
-  $('#players-count').textContent = `${plist.players.length.toLocaleString()} players · ${plist.added.length} added by you`;
+  const aliasCount = Object.values(plist.aliases).reduce((n, a) => n + a.length, 0);
+  $('#players-count').textContent =
+    `${plist.players.length.toLocaleString()} players · ${plist.added.length} added by you · ${aliasCount} ${aliasCount === 1 ? 'alias' : 'aliases'}`;
   document.querySelectorAll('#players-dlg .seg button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.show === plist.show));
   $('#players-list').innerHTML = rows.length
     ? rows.slice(0, LIST_LIMIT).map((p) => {
         const k = p.toLowerCase();
-        return `<li><span class="name">${esc(p)}</span>${mine.has(k) ? '<span class="badge mine">added by you</span>' : ''}${vods[k] ? `<span class="badge">${vods[k]} ${vods[k] === 1 ? 'VOD' : 'VODs'}</span>` : ''}<button type="button" data-remove-player="${esc(p)}" title="Remove from list" aria-label="Remove ${esc(p)}">×</button></li>`;
+        const aliases = (plist.aliases[p] ?? []).map((a) =>
+          `<span class="alias" title="Also detected as “${esc(a)}”">aka ${esc(a)}<button type="button" data-remove-alias="${esc(a)}" data-player="${esc(p)}" title="Remove alias" aria-label="Remove alias ${esc(a)}">×</button></span>`).join('');
+        const aliasForm = plist.aliasFor === p
+          ? `<form class="alias-form" data-player="${esc(p)}"><input name="alias" placeholder="Also detect ${esc(p)} as…" aria-label="New alias for ${esc(p)}" maxlength="60" autocomplete="off" required /><button class="btn primary" type="submit">Add</button><button class="btn" type="button" data-alias-cancel>Cancel</button></form>`
+          : '';
+        return `<li><span class="name">${esc(p)}</span>${aliases}${mine.has(k) ? '<span class="badge mine">added by you</span>' : ''}${vods[k] ? `<span class="badge">${vods[k]} ${vods[k] === 1 ? 'VOD' : 'VODs'}</span>` : ''}<button type="button" class="alias-add" data-add-alias="${esc(p)}" title="Add another name ${esc(p)} is detected by">+ alias</button><button type="button" data-remove-player="${esc(p)}" title="Remove from list" aria-label="Remove ${esc(p)}">×</button>${aliasForm}</li>`;
       }).join('') + (rows.length > LIST_LIMIT ? `<li class="more">Showing ${LIST_LIMIT} of ${rows.length.toLocaleString()} · search to find others</li>` : '')
     : '<li class="more">No players match.</li>';
+  $('#players-list .alias-form input')?.focus();
 }
 function playerStatus(text, ok = false) {
   $('#players-status').textContent = text;
   $('#players-status').classList.toggle('ok', ok);
 }
-async function changePlayers(method, name) {
+// Sends a player-list change, then refreshes videos (their tags follow the list)
+// and the list. Returns the server's answer, or null after showing the error.
+async function changePlayers(method, url, body) {
   try {
-    const res = await fetch(method === 'POST' ? '/api/players' : '/api/players?name=' + encodeURIComponent(name), {
+    const res = await fetch(url, {
       method,
-      headers: method === 'POST' ? { 'Content-Type': 'application/json' } : {},
-      body: method === 'POST' ? JSON.stringify({ name }) : undefined,
+      headers: body ? { 'Content-Type': 'application/json' } : {},
+      body: body ? JSON.stringify(body) : undefined,
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || res.statusText);
     tagOptions = null; // tag editor suggestions reload with the new list
     await load({ background: true });
     await loadPlayerList();
-    return data.changed;
+    return data;
   } catch (err) {
-    playerStatus('Something went wrong: ' + err.message);
+    playerStatus(err.message);
     return null;
   }
 }
@@ -921,18 +960,61 @@ $('#players-add').addEventListener('submit', async (e) => {
   e.preventDefault();
   const name = $('#players-new').value.trim();
   if (!name) return;
-  const changed = await changePlayers('POST', name);
-  if (changed === null) return;
-  playerStatus(changed ? `Added ${name}.` : `${name} is already in the list.`, changed);
+  const result = await changePlayers('POST', '/api/players', { name });
+  if (!result) return;
+  const isAlias = result.existing && result.existing.toLowerCase() !== name.toLowerCase();
+  playerStatus(
+    result.changed ? `Added ${name}.` : isAlias ? `${name} is already an alias of ${result.existing}.` : `${name} is already in the list.`,
+    result.changed,
+  );
   e.target.reset();
   plist.q = name; $('#players-q').value = name; renderPlayerList(); // show where it went
 });
 $('#players-list').addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-remove-player]');
-  if (!b) return;
-  const name = b.dataset.removePlayer;
-  b.disabled = true;
-  if (await changePlayers('DELETE', name)) playerStatus(`Removed ${name}. Add it again to undo.`);
+  const remove = e.target.closest('[data-remove-player]');
+  if (remove) {
+    const name = remove.dataset.removePlayer;
+    remove.disabled = true;
+    if (await changePlayers('DELETE', '/api/players?name=' + encodeURIComponent(name))) playerStatus(`Removed ${name}. Add it again to undo.`);
+    return;
+  }
+  const addAlias = e.target.closest('[data-add-alias]');
+  if (addAlias) {
+    plist.aliasFor = addAlias.dataset.addAlias;
+    playerStatus('');
+    return renderPlayerList();
+  }
+  if (e.target.closest('[data-alias-cancel]')) {
+    plist.aliasFor = null;
+    return renderPlayerList();
+  }
+  const removeAlias = e.target.closest('[data-remove-alias]');
+  if (removeAlias) {
+    const { player, removeAlias: alias } = removeAlias.dataset;
+    const params = new URLSearchParams({ player, alias });
+    if (await changePlayers('DELETE', '/api/players/aliases?' + params)) playerStatus(`Removed alias “${alias}” from ${player}.`);
+  }
+});
+$('#players-list').addEventListener('submit', async (e) => {
+  const form = e.target.closest('.alias-form');
+  if (!form) return;
+  e.preventDefault();
+  const player = form.dataset.player;
+  const alias = form.elements.alias.value.trim();
+  if (!alias) return;
+  const result = await changePlayers('POST', '/api/players/aliases', { player, alias });
+  if (!result) return; // error shown, form stays open to fix the name
+  plist.aliasFor = null;
+  renderPlayerList();
+  playerStatus(result.changed ? `${player} will also be detected as “${alias}”.` : `“${alias}” is already an alias of ${player}.`, true);
+});
+// Esc in the alias field closes it instead of the whole window.
+$('#players-list').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && e.target.closest('.alias-form')) {
+    e.preventDefault();
+    plist.aliasFor = null;
+    renderPlayerList();
+  }
 });
 
 // ---------- Update button ----------
