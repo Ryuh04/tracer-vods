@@ -1,0 +1,7 @@
+.details-cache.json
+node_modules/
+.azure-token
+dist/
+tag-overrides.json
+custom-players.json
+local-folders.json

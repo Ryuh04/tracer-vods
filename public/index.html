@@ -1,0 +1,976 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Tracer VODs</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #f4f1ea;
+    --surface: #ffffff;
+    --surface-2: #ebe6db;
+    --text: #1d1b26;
+    --muted: #6b6878;
+    --line: #ddd6c8;
+    --accent: #2f9e5b;
+    --accent-ink: #ffffff;
+    --pin: #e5484d;
+    --shadow: 0 1px 2px rgb(0 0 0 / .06), 0 8px 24px -12px rgb(0 0 0 / .18);
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #12111a;
+      --surface: #1c1a27;
+      --surface-2: #262335;
+      --text: #f1eff7;
+      --muted: #9b97ad;
+      --line: #322e44;
+      --accent: #4ade80;
+      --accent-ink: #0b1a10;
+      --pin: #ff6369;
+      --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 12px 32px -16px rgb(0 0 0 / .8);
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #12111a; --surface: #1c1a27; --surface-2: #262335; --text: #f1eff7; --muted: #9b97ad;
+    --line: #322e44; --accent: #4ade80; --accent-ink: #0b1a10; --pin: #ff6369;
+    --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 12px 32px -16px rgb(0 0 0 / .8);
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 Inter, system-ui, sans-serif;
+    background-image: radial-gradient(var(--line) 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 16px 64px; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  header { padding: 40px 0 20px; display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: end; justify-content: space-between; }
+  .brand { display: flex; gap: 14px; align-items: center; }
+  .logo {
+    width: 52px; height: 52px; border-radius: 16px; background: var(--accent); color: var(--accent-ink);
+    display: grid; place-items: center; transform: rotate(-6deg); box-shadow: var(--shadow); flex: none;
+  }
+  h1 { font: 800 clamp(28px, 5vw, 44px)/1 "Bricolage Grotesque", sans-serif; margin: 0; letter-spacing: -.02em; }
+  .sub { color: var(--muted); margin: 6px 0 0; }
+  .sub a { color: inherit; }
+
+  .toolbar {
+    position: sticky; top: 0; z-index: 5; padding: 12px 0; margin-bottom: 8px;
+    background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px);
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .search {
+    flex: 1 1 220px; display: flex; align-items: center; gap: 8px; background: var(--surface);
+    border: 1px solid var(--line); border-radius: 999px; padding: 0 14px; height: 40px;
+  }
+  .search input { border: 0; background: none; color: inherit; font: inherit; flex: 1; min-width: 0; outline: none; }
+  .seg { display: inline-flex; background: var(--surface-2); border-radius: 999px; padding: 3px; }
+  .seg button { border: 0; background: none; border-radius: 999px; padding: 6px 14px; color: var(--muted); font-weight: 600; }
+  .seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+  .btn {
+    height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line);
+    background: var(--surface); font-weight: 600; display: inline-flex; align-items: center; gap: 8px;
+  }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+  .btn:active { transform: translateY(1px); }
+
+  .map-select {
+    position: relative; display: inline-flex; align-items: center; height: 40px; flex: 0 1 240px; min-width: 170px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
+  }
+  .map-select .pin { position: absolute; left: 14px; color: var(--hue, var(--accent)); pointer-events: none; display: flex; }
+  .map-select .caret { position: absolute; right: 14px; color: var(--muted); pointer-events: none; display: flex; }
+  .map-select select {
+    appearance: none; -webkit-appearance: none; border: 0; background: none; color: inherit; font: inherit; font-weight: 600;
+    width: 100%; height: 100%; padding: 0 38px 0 36px; border-radius: 999px; cursor: pointer; outline: none;
+  }
+  .map-select:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .map-select select option { background: var(--surface); color: var(--text); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 18px; overflow: hidden;
+    box-shadow: var(--shadow); text-align: left; padding: 0; display: flex; flex-direction: column;
+    transition: transform .2s cubic-bezier(.2,.8,.3,1.4), box-shadow .2s;
+    animation: pop .35s both cubic-bezier(.2,.8,.3,1.2); animation-delay: calc(var(--i) * 40ms);
+  }
+  .card:hover { transform: translateY(-4px) rotate(-.4deg); }
+  @keyframes pop { from { opacity: 0; transform: translateY(10px) scale(.97); } }
+  .thumb { position: relative; aspect-ratio: 16 / 9; background: var(--surface-2); overflow: hidden; }
+  .thumb img, .thumb video { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .4s; }
+  .thumb video { background: #000; pointer-events: none; }
+  .card:hover .thumb img, .card:hover .thumb video { transform: scale(1.05); }
+  .local-badge {
+    position: absolute; right: 8px; top: 8px; background: rgb(0 0 0 / .72); color: #fff; font-size: 11px; font-weight: 700;
+    padding: 3px 8px; border-radius: 6px; display: inline-flex; gap: 5px; align-items: center;
+  }
+  .thumb .play {
+    position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; transition: opacity .2s;
+    background: linear-gradient(transparent, rgb(0 0 0 / .35));
+  }
+  .card:hover .play, .card:focus-visible .play { opacity: 1; }
+  .play span { width: 56px; height: 56px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; }
+  .dur { position: absolute; right: 8px; bottom: 8px; background: rgb(0 0 0 / .78); color: #fff; font-size: 12px; font-weight: 600; padding: 2px 7px; border-radius: 6px; font-variant-numeric: tabular-nums; }
+  .new { position: absolute; left: 8px; top: 8px; background: var(--pin); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .06em; padding: 3px 8px; border-radius: 6px; }
+  .body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+  .map-tag { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; font-size: 12px; font-weight: 600; color: var(--hue); }
+  .map-tag svg, .player-tag svg { flex: none; }
+  .tags { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+  .map-tag.dim { opacity: .45; }
+  .jump-btn { border: 1px solid var(--line); background: var(--surface-2); border-radius: 999px; padding: 4px 10px; cursor: pointer; }
+  .jump-btn:hover { border-color: var(--hue); }
+  #dlg-map { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-bottom: 6px; }
+  .jump { position: absolute; left: 8px; bottom: 8px; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; }
+  .player-tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+
+  .title { font: 700 18px/1.2 "Bricolage Grotesque", sans-serif; margin: 0; }
+  .meta { color: var(--muted); font-size: 13px; display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; }
+
+  .empty, .state { text-align: center; padding: 64px 16px; color: var(--muted); }
+  .empty b { display: block; font: 800 24px "Bricolage Grotesque", sans-serif; color: var(--text); margin-bottom: 4px; }
+  .skeleton { border-radius: 18px; aspect-ratio: 4 / 3.4; background: linear-gradient(90deg, var(--surface) 30%, var(--surface-2) 50%, var(--surface) 70%); background-size: 300% 100%; animation: shimmer 1.4s infinite linear; border: 1px solid var(--line); }
+  @keyframes shimmer { to { background-position: -150% 0; } }
+
+  dialog {
+    border: 0; padding: 0; border-radius: 20px; width: var(--dlg-w, min(960px, calc(100vw - 32px))); max-width: calc(100vw - 32px); background: var(--surface); color: var(--text);
+    box-shadow: 0 30px 80px rgb(0 0 0 / .5);
+  }
+  dialog::backdrop { background: rgb(10 8 20 / .7); backdrop-filter: blur(4px); }
+  dialog[open] { animation: pop .25s both; }
+  /* Drag handle in the popup's bottom-right corner (see "Resizable player"). */
+  .resize-handle {
+    position: absolute; right: 0; bottom: 0; width: 28px; height: 28px; cursor: nwse-resize; touch-action: none;
+    color: var(--muted); display: grid; place-items: end; padding: 0 5px 5px 0; opacity: .7;
+  }
+  .resize-handle:hover, .resizing .resize-handle { opacity: 1; color: var(--accent); }
+  .resizing { user-select: none; cursor: nwse-resize; }
+  .resizing iframe, .resizing video { pointer-events: none; } /* keep the drag working over the video */
+  .player { aspect-ratio: 16 / 9; background: #000; }
+  .player iframe, .player video { width: 100%; height: 100%; border: 0; display: block; background: #000; }
+  .dlg-foot { padding: 14px 18px; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  .dlg-foot .title { font-size: 20px; }
+  .dlg-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .edited-note { color: var(--muted); font-size: 12px; font-style: italic; }
+
+  .edit { border-top: 1px solid var(--line); padding: 14px 18px 16px; display: grid; gap: 10px; }
+  .edit-row { display: grid; grid-template-columns: 64px 1fr; gap: 8px 12px; align-items: start; }
+  .edit-label { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding-top: 7px; }
+  .edit-tags { display: flex; flex-wrap: wrap; gap: 6px; min-height: 30px; align-items: center; }
+  .edit-tags .none { color: var(--muted); font-size: 13px; }
+  .chip-x {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; border-radius: 999px;
+    background: var(--surface-2); border: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--hue, var(--text));
+  }
+  .chip-x .ts { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .chip-x button {
+    border: 0; background: none; color: var(--muted); width: 22px; height: 22px; border-radius: 50%;
+    display: grid; place-items: center; padding: 0; font-size: 15px; line-height: 1;
+  }
+  .chip-x button:hover { background: var(--line); color: var(--text); }
+  .edit-add { display: flex; flex-wrap: wrap; gap: 8px; grid-column: 2; }
+  .edit-add input {
+    height: 34px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text);
+    font: inherit; font-size: 14px; padding: 0 10px; min-width: 0; flex: 1 1 180px;
+  }
+  .edit-add input.time { flex: 0 1 190px; }
+  .edit-add input:invalid:not(:placeholder-shown) { border-color: var(--pin); }
+  .edit-add .btn, .edit-foot .btn { height: 34px; padding: 0 14px; }
+  .edit-foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .edit-foot .spacer { flex: 1; }
+  .edit-error { color: var(--pin); font-size: 13px; }
+
+  /* Player list button (top right) and window */
+  .icon-btn {
+    width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface);
+    color: var(--muted); display: grid; place-items: center; box-shadow: var(--shadow); align-self: center;
+    transition: color .15s, border-color .15s, transform .15s;
+  }
+  .icon-btn:hover { color: var(--accent); border-color: var(--accent); transform: translateY(-1px); }
+  .icon-btn { position: relative; }
+  /* Green when a newer version is on GitHub */
+  .icon-btn.update-available { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+  .icon-btn.update-available:hover { color: var(--accent-ink); }
+  .icon-btn.update-available::after {
+    content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--accent);
+    animation: ring 1.8s ease-out infinite;
+  }
+  @keyframes ring { from { opacity: .9; transform: scale(.9); } to { opacity: 0; transform: scale(1.25); } }
+  #players-dlg, #folders-dlg { width: min(560px, calc(100vw - 32px)); max-height: min(760px, calc(100vh - 32px)); padding: 18px; }
+  #players-dlg[open], #folders-dlg[open] { display: flex; flex-direction: column; gap: 12px; }
+  .head-actions { display: flex; gap: 10px; align-self: center; }
+  .folders .name { direction: rtl; text-align: left; } /* long paths: keep the folder name visible */
+  .folder-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .folder-actions form { display: flex; gap: 8px; flex: 1 1 100%; }
+  .folder-actions input {
+    flex: 1; min-width: 0; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg);
+    color: var(--text); font: inherit; padding: 0 12px;
+  }
+  .folder-actions .btn { height: 38px; }
+  .list-head { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
+  .list-head h2 { font: 800 24px/1.1 "Bricolage Grotesque", sans-serif; margin: 0; }
+  .list-head .sub { margin: 4px 0 0; font-size: 13px; }
+  .list-add { display: flex; gap: 8px; }
+  .list-add input, .list-search input {
+    flex: 1; min-width: 0; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg);
+    color: var(--text); font: inherit; padding: 0 12px;
+  }
+  .list-add .btn { height: 38px; }
+  .list-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .list-tools .list-search { flex: 1 1 200px; display: flex; }
+  .list-tools .seg button { padding: 5px 12px; font-size: 13px; }
+  .list-status { font-size: 13px; color: var(--muted); min-height: 18px; }
+  .list-status.ok { color: var(--accent); }
+  .players { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; min-height: 120px; border: 1px solid var(--line); border-radius: 12px; }
+  .players li { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border-bottom: 1px solid var(--line); font-weight: 500; }
+  .players li:last-child { border-bottom: 0; }
+  .players .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .players .badge { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
+  .players .badge.mine { color: var(--accent); }
+  .players button {
+    border: 0; background: none; color: var(--muted); width: 28px; height: 28px; border-radius: 50%; font-size: 17px; line-height: 1;
+  }
+  .players button:hover { background: var(--surface-2); color: var(--pin); }
+  .players .more { justify-content: center; color: var(--muted); font-size: 13px; font-weight: 400; padding: 10px; }
+  .list-note { margin: 0; font-size: 12px; color: var(--muted); }
+  .list-note a { color: inherit; }
+
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg>
+      </div>
+      <div>
+        <h1 id="pl-title">Tracer VODs</h1>
+        <p class="sub" id="pl-sub">Loading the playlist…</p>
+      </div>
+    </div>
+    <div class="head-actions">
+    <button class="icon-btn" id="update-btn" title="Checking for updates…" aria-label="App updates"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10.5 5 5 5-5"/><path d="M5 19.5h14"/></svg></button>
+    <button class="icon-btn" id="folders-btn" title="Linked folders (videos on this PC)" aria-label="Linked folders"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4.1l2 2.2h6.9A2.5 2.5 0 0 1 21 8.7v8.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5Z"/></svg></button>
+    <button class="icon-btn" id="players-btn" title="Player list" aria-label="Player list"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="8" r="4.2"/><path d="M3.5 21a8.5 8.5 0 0 1 17 0Z"/></svg></button>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <div class="row">
+      <label class="search">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="q" type="search" placeholder="Search videos…" aria-label="Search videos" />
+      </label>
+      <label class="map-select" id="player-wrap">
+        <span class="pin"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="8" r="4.2"/><path d="M3.5 21a8.5 8.5 0 0 1 17 0Z"/></svg></span>
+        <select id="player-filter" aria-label="Filter by player"><option value="All">All players</option></select>
+        <span class="caret"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+      </label>
+      <label class="map-select" id="map-wrap">
+        <span class="pin"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg></span>
+        <select id="map" aria-label="Filter by map"><option value="All">All maps</option></select>
+        <span class="caret"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+      </label>
+      <div class="seg" role="group" aria-label="Sort order">
+        <button data-sort="newest" aria-pressed="true">Newest</button>
+        <button data-sort="oldest" aria-pressed="false">Oldest</button>
+      </div>
+    </div>
+  </div>
+
+  <main id="grid" class="grid" aria-live="polite">
+    <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
+  </main>
+</div>
+
+<dialog id="dlg">
+  <div class="player" id="player"></div>
+  <div class="resize-handle" id="resize-handle" title="Drag to resize · double-click to reset" aria-hidden="true">
+    <svg width="11" height="11" viewBox="0 0 11 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M10 1 1 10M10 5.5 5.5 10M10 9.5 9.5 10"/></svg>
+  </div>
+  <div class="dlg-foot">
+    <div>
+      <div class="map-tag" id="dlg-map"></div>
+      <p class="title" id="dlg-title"></p>
+    </div>
+    <div class="dlg-actions">
+      <button class="btn" id="dlg-edit-btn">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>
+        Edit tags
+      </button>
+      <a class="btn" id="dlg-yt" target="_blank" rel="noopener">Open on YouTube</a>
+      <button class="btn" id="dlg-reveal" type="button" hidden>Show in folder</button>
+      <button class="btn" id="dlg-close">Close</button>
+    </div>
+  </div>
+  <div class="edit" id="dlg-edit" hidden>
+    <div class="edit-row">
+      <span class="edit-label">Maps</span>
+      <div class="edit-tags" id="edit-maps"></div>
+      <form class="edit-add" id="add-map-form">
+        <input id="add-map" list="map-options" placeholder="Add a map…" aria-label="Map to add" autocomplete="off" required />
+        <input id="add-map-time" class="time" placeholder="Starts at (optional), e.g. 12:34" aria-label="Start time"
+               pattern="\s*(\d+:)?\d{1,2}:\d{2}\s*|\s*\d+\s*" autocomplete="off" />
+        <button class="btn" type="submit">Add map</button>
+      </form>
+    </div>
+    <div class="edit-row">
+      <span class="edit-label">Players</span>
+      <div class="edit-tags" id="edit-players"></div>
+      <form class="edit-add" id="add-player-form">
+        <input id="add-player" list="player-options" placeholder="Add a player…" aria-label="Player to add" autocomplete="off" required />
+        <button class="btn" type="submit">Add player</button>
+      </form>
+    </div>
+    <div class="edit-foot">
+      <button class="btn" id="edit-reset" type="button" title="Forget your edits and use the tags found automatically">Reset to automatic</button>
+      <span class="edit-error" id="edit-error"></span>
+      <span class="spacer"></span>
+      <button class="btn" id="edit-cancel" type="button">Cancel</button>
+      <button class="btn primary" id="edit-save" type="button">Save tags</button>
+    </div>
+  </div>
+</dialog>
+<datalist id="map-options"></datalist>
+<datalist id="player-options"></datalist>
+
+<dialog id="folders-dlg" aria-labelledby="folders-title">
+  <div class="list-head">
+    <div>
+      <h2 id="folders-title">Linked folders</h2>
+      <p class="sub">Videos in these folders (and their subfolders) show up alongside the playlist.</p>
+    </div>
+    <button class="btn" id="folders-close" type="button">Close</button>
+  </div>
+  <div class="list-status" id="folders-status" role="status"></div>
+  <ul class="players folders" id="folders-list"></ul>
+  <div class="folder-actions">
+    <button class="btn primary" id="folders-pick" type="button" hidden>Add folder…</button>
+    <form id="folders-add" hidden>
+      <input id="folders-path" placeholder="Folder path, e.g. D:\Videos\Overwatch" aria-label="Folder path" autocomplete="off" required />
+      <button class="btn primary" type="submit">Add folder</button>
+    </form>
+    <button class="btn" id="folders-rescan" type="button">Rescan</button>
+  </div>
+  <p class="list-note">Plays .mp4, .m4v, .mov, .webm and .mkv files. File names are matched for player and map just like YouTube titles, and Edit tags works the same way.</p>
+</dialog>
+
+<dialog id="players-dlg" aria-labelledby="players-title">
+  <div class="list-head">
+    <div>
+      <h2 id="players-title">Player list</h2>
+      <p class="sub" id="players-count">Loading…</p>
+    </div>
+    <button class="btn" id="players-close" type="button">Close</button>
+  </div>
+  <form class="list-add" id="players-add">
+    <input id="players-new" placeholder="Add a player…" aria-label="Player to add" maxlength="60" autocomplete="off" required />
+    <button class="btn primary" type="submit">Add</button>
+  </form>
+  <div class="list-status" id="players-status" role="status"></div>
+  <div class="list-tools">
+    <label class="list-search"><input id="players-q" type="search" placeholder="Search players…" aria-label="Search players" autocomplete="off" /></label>
+    <div class="seg" role="group" aria-label="Show">
+      <button type="button" data-show="all" aria-pressed="true">All</button>
+      <button type="button" data-show="videos" aria-pressed="false">In videos</button>
+      <button type="button" data-show="mine" aria-pressed="false">Added by you</button>
+    </div>
+  </div>
+  <ul class="players" id="players-list"></ul>
+  <p class="list-note">Titles are matched against this list to find each video's player. Based on
+    <a href="https://liquipedia.net/overwatch/Portal:Players" target="_blank" rel="noopener">Liquipedia</a>'s player list (CC-BY-SA).</p>
+</dialog>
+
+<script>
+const state = { videos: [], map: 'All', player: 'All', sort: 'newest', q: '' };
+const PERSON = '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="8" r="4.2"/><path d="M3.5 21a8.5 8.5 0 0 1 17 0Z"/></svg>';
+const CALENDAR = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
+const $ = (s) => document.querySelector(s);
+const PIN = '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg>';
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+function hue(name) {
+  let h = 0;
+  for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return `hsl(${h} 62% 48%)`;
+}
+const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+function ago(iso) {
+  const s = (new Date(iso) - Date.now()) / 1000;
+  for (const [u, n] of [['year', 31536000], ['month', 2592000], ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60]])
+    if (Math.abs(s) >= n) return rtf.format(Math.round(s / n), u);
+  return 'just now';
+}
+const fmtDate = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+// Undated videos go last; same-time uploads fall back to playlist order.
+function byDate(a, b) {
+  if (!a.published || !b.published) return !a.published - !b.published || a.position - b.position;
+  const diff = Date.parse(a.published) - Date.parse(b.published);
+  return (state.sort === 'newest' ? -diff : diff) || (state.sort === 'newest' ? 1 : -1) * (a.position - b.position);
+}
+
+// Remember the sort choice and map filter in the URL so views are shareable.
+function readHash() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  state.sort = p.get('sort') === 'oldest' ? 'oldest' : 'newest';
+  state.map = p.get('map') || 'All';
+  state.player = p.get('player') || 'All';
+}
+// Pasting or editing a filter link in an open tab applies it.
+window.addEventListener('hashchange', () => {
+  readHash();
+  if (state.videos.length) render();
+});
+function writeHash() {
+  const p = new URLSearchParams();
+  if (state.player !== 'All') p.set('player', state.player);
+  if (state.map !== 'All') p.set('map', state.map);
+  if (state.sort !== 'newest') p.set('sort', state.sort);
+  history.replaceState(null, '', p.size ? '#' + p : location.pathname);
+}
+
+// A video can cover several maps (one per chapter) and several players.
+const valuesOf = (v, key) => (key === 'map' ? v.maps.map((m) => m.map) : v.players);
+const matches = (v, key) => state[key] === 'All' || valuesOf(v, key).includes(state[key]);
+const fmtTime = (sec) => {
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0');
+};
+// Where to start playback: the selected map's chapter, else the beginning.
+const startFor = (v) => (state.map === 'All' ? 0 : v.maps.find((m) => m.map === state.map)?.start ?? 0);
+const hasChapters = (v) => v.maps.some((m) => m.start > 0);
+
+// Local files: duration and a preview frame come from the video itself.
+const FOLDER = '<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4.1l2 2.2h6.9A2.5 2.5 0 0 1 21 8.7v8.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5Z"/></svg>';
+const localDurations = new Map();
+const durationOf = (v) => v.duration || localDurations.get(v.id) || '';
+let desktop = { canPick: false }; // folder picker + Show in folder (desktop app only)
+
+function filtered() {
+  const q = state.q.trim().toLowerCase();
+  return state.videos
+    .filter((v) => matches(v, 'map') && matches(v, 'player'))
+    .filter((v) => !q || [v.title, ...v.players, ...valuesOf(v, 'map')].some((s) => s.toLowerCase().includes(q)))
+    .sort(byDate);
+}
+
+// Fills a filter dropdown. Counts respect the other dropdown's choice, so
+// "Busan (2)" under a selected player means two of that player's VODs.
+function renderSelect(sel, key, other, allLabel) {
+  const pool = state.videos.filter((v) => matches(v, other));
+  const counts = {};
+  for (const v of pool) for (const n of valuesOf(v, key)) counts[n] = (counts[n] || 0) + 1;
+  // Keep the current choice listed even if the other filter leaves it empty.
+  if (state[key] !== 'All' && !counts[state[key]]) {
+    if (state.videos.some((v) => valuesOf(v, key).includes(state[key]))) counts[state[key]] = 0;
+    else state[key] = 'All';
+  }
+  // "Other" always goes last.
+  const names = Object.keys(counts).sort((a, b) => (a === 'Other') - (b === 'Other') || a.localeCompare(b));
+  $(sel).innerHTML =
+    `<option value="All">${allLabel} (${pool.length})</option>` +
+    names.map((n) => `<option value="${esc(n)}">${esc(n)} (${counts[n]})</option>`).join('');
+  $(sel).value = state[key];
+}
+
+function render() {
+  document.querySelectorAll('.toolbar .seg button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.sort === state.sort));
+  renderSelect('#player-filter', 'player', 'map', 'All players');
+  renderSelect('#map', 'map', 'player', 'All maps');
+  $('#map-wrap').style.setProperty('--hue', state.map === 'All' ? 'var(--accent)' : hue(state.map));
+  const list = filtered();
+  const fresh = Date.now() - 14 * 86400e3;
+  $('#grid').innerHTML = list.length
+    ? list.map((v, i) => `
+      <button class="card" data-id="${esc(v.id)}" style="--i:${Math.min(i, 12)};--hue:${hue(state.map === 'All' ? v.maps[0].map : state.map)}">
+        <div class="thumb">
+          ${v.source === 'local'
+            ? `<video src="${esc(v.url)}" data-thumb="${esc(v.id)}" preload="metadata" muted playsinline tabindex="-1"></video><span class="local-badge">${FOLDER}On this PC</span>`
+            : `<img src="https://i.ytimg.com/vi/${esc(v.id)}/mqdefault.jpg" alt="" loading="lazy" />`}
+          <div class="play"><span><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span></div>
+          ${durationOf(v) ? `<span class="dur" data-dur="${esc(v.id)}">${esc(durationOf(v))}</span>` : `<span class="dur" data-dur="${esc(v.id)}" hidden></span>`}
+          ${startFor(v) ? `<span class="jump">▶ ${esc(state.map)} at ${fmtTime(startFor(v))}</span>` : ''}
+          ${v.published && Date.parse(v.published) > fresh ? '<span class="new">NEW</span>' : ''}
+        </div>
+        <div class="body">
+          <span class="tags">
+            ${v.maps.map((m) => `<span class="map-tag${state.map !== 'All' && m.map !== state.map ? ' dim' : ''}" style="--hue:${hue(m.map)}">${PIN}${esc(m.map)}</span>`).join('')}
+            ${v.players.map((p) => `<span class="player-tag">${PERSON}${esc(p)}</span>`).join('')}
+          </span>
+          <p class="title">${esc(v.title)}</p>
+          <div class="meta">
+            ${v.published ? `<span title="${esc(fmtDate(v.published))}">${esc(ago(v.published))}</span><span>·</span><span>${esc(fmtDate(v.published))}</span>` : '<span>Date unknown</span>'}
+            ${v.views ? `<span>·</span><span>${v.views.toLocaleString()} ${v.views === 1 ? 'view' : 'views'}</span>` : ''}
+          </div>
+        </div>
+      </button>`).join('')
+    : `<div class="empty" style="grid-column:1/-1"><b>No drops here</b>Nothing matches those filters.</div>`;
+  writeHash();
+}
+// When a local thumbnail's metadata loads: show its length, and jump a little
+// way in so the preview isn't a black first frame.
+$('#grid').addEventListener('loadedmetadata', (e) => {
+  const vid = e.target;
+  if (!vid.dataset?.thumb || !Number.isFinite(vid.duration)) return;
+  const len = fmtTime(Math.round(vid.duration));
+  localDurations.set(vid.dataset.thumb, len);
+  const badge = document.querySelector('[data-dur="' + CSS.escape(vid.dataset.thumb) + '"]');
+  if (badge) { badge.textContent = len; badge.hidden = false; }
+  vid.currentTime = Math.min(30, vid.duration * 0.2);
+}, true);
+
+function openVideo(id, start = 0) {
+  const v = state.videos.find((x) => x.id === id);
+  if (!v) return;
+  playAt(v, start);
+  closeEditor();
+  renderDlgTags(v);
+  $('#dlg-map').dataset.id = id;
+  $('#dlg-title').textContent = v.title;
+  $('#dlg').showModal();
+  // A remembered size may not fit if the window is smaller now.
+  if ($('#dlg').style.getPropertyValue('--dlg-w')) setPlayerWidth($('#dlg').offsetWidth, false);
+}
+function renderDlgTags(v) {
+  // With chapters, each map tag in the popup jumps to that map.
+  $('#dlg-map').innerHTML =
+    v.maps.map((m) => hasChapters(v)
+      ? `<button class="map-tag jump-btn" data-start="${m.start}" style="--hue:${hue(m.map)}">${PIN}${esc(m.map)}</button>`
+      : `<span class="map-tag" style="--hue:${hue(m.map)}">${PIN}${esc(m.map)}</span>`).join('') +
+    v.players.map((p) => `<span class="player-tag">${PERSON}${esc(p)}</span>`).join('') +
+    (v.published ? `<span class="player-tag" title="${esc(ago(v.published))}">${CALENDAR}Uploaded ${esc(fmtDate(v.published))}</span>` : '') +
+    (v.edited ? '<span class="edited-note">tags edited</span>' : '');
+}
+
+// ---------- Tag editor ----------
+// Edits a draft copy; "Save tags" replaces the video's automatic tags on the
+// server (tag-overrides.json), "Reset to automatic" removes the override.
+let draft = null;
+let tagOptions = null;
+const currentVideo = () => state.videos.find((x) => x.id === $('#dlg-map').dataset.id);
+
+// "12:34", "1:02:03" or plain seconds -> seconds; '' -> 0; anything else -> NaN.
+function parseTime(text) {
+  const t = text.trim();
+  if (!t) return 0;
+  if (/^\d+$/.test(t)) return Number(t);
+  const m = t.match(/^(?:(\d+):)?(\d{1,2}):(\d{2})$/);
+  return m ? Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) : NaN;
+}
+// Use the list's spelling when the typed name matches one ignoring case.
+const canonical = (name, list) => list?.find((x) => x.toLowerCase() === name.toLowerCase()) ?? name;
+
+async function loadTagOptions() {
+  if (tagOptions) return;
+  try {
+    tagOptions = await (await fetch('/api/tag-options')).json();
+    $('#map-options').innerHTML = tagOptions.maps.map((m) => `<option value="${esc(m)}"></option>`).join('');
+    $('#player-options').innerHTML = tagOptions.players.map((p) => `<option value="${esc(p)}"></option>`).join('');
+  } catch {} // suggestions are optional; typing any name still works
+}
+
+function openEditor() {
+  const v = currentVideo();
+  if (!v) return;
+  draft = {
+    maps: v.maps.filter((m) => m.map !== 'Other').map((m) => ({ ...m })),
+    players: v.players.filter((p) => p !== 'Other'),
+  };
+  $('#edit-reset').hidden = !v.edited;
+  $('#edit-error').textContent = '';
+  $('#dlg-edit').hidden = false;
+  $('#dlg-edit-btn').hidden = true;
+  renderEditor();
+  loadTagOptions();
+  $('#add-map').focus();
+}
+function closeEditor() {
+  draft = null;
+  $('#dlg-edit').hidden = true;
+  $('#dlg-edit-btn').hidden = false;
+  $('#add-map-form').reset();
+  $('#add-player-form').reset();
+}
+function renderEditor() {
+  const withTimes = draft.maps.some((m) => m.start > 0);
+  $('#edit-maps').innerHTML = draft.maps.length
+    ? draft.maps.map((m, i) => `<span class="chip-x" style="--hue:${hue(m.map)}">${PIN}${esc(m.map)}${withTimes ? `<span class="ts">${fmtTime(m.start)}</span>` : ''}<button type="button" data-remove="maps" data-index="${i}" aria-label="Remove ${esc(m.map)}" title="Remove">×</button></span>`).join('')
+    : '<span class="none">No maps (shown as Other)</span>';
+  $('#edit-players').innerHTML = draft.players.length
+    ? draft.players.map((p, i) => `<span class="chip-x">${PERSON}${esc(p)}<button type="button" data-remove="players" data-index="${i}" aria-label="Remove ${esc(p)}" title="Remove">×</button></span>`).join('')
+    : '<span class="none">No players (shown as Other)</span>';
+}
+
+$('#dlg-edit-btn').addEventListener('click', openEditor);
+$('#edit-cancel').addEventListener('click', closeEditor);
+$('#dlg-edit').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-remove]');
+  if (!b || !draft) return;
+  draft[b.dataset.remove].splice(Number(b.dataset.index), 1);
+  renderEditor();
+});
+$('#add-map-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const name = canonical($('#add-map').value.trim(), tagOptions?.maps);
+  const start = parseTime($('#add-map-time').value);
+  if (!name || Number.isNaN(start)) return;
+  const existing = draft.maps.find((m) => m.map.toLowerCase() === name.toLowerCase());
+  if (existing) existing.start = start; // re-adding a map updates its start time
+  else draft.maps.push({ map: name, start });
+  draft.maps.sort((a, b) => a.start - b.start);
+  e.target.reset();
+  renderEditor();
+  $('#add-map').focus();
+});
+$('#add-player-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const name = canonical($('#add-player').value.trim(), tagOptions?.players);
+  if (name && !draft.players.some((p) => p.toLowerCase() === name.toLowerCase())) draft.players.push(name);
+  e.target.reset();
+  renderEditor();
+  $('#add-player').focus();
+});
+
+async function sendTags(method, body) {
+  const v = currentVideo();
+  $('#edit-error').textContent = '';
+  try {
+    const res = await fetch(`/api/tags/${encodeURIComponent(v.id)}`, {
+      method,
+      headers: body ? { 'Content-Type': 'application/json' } : {},
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+    await load({ background: true });
+    closeEditor();
+    const updated = currentVideo();
+    if (updated) renderDlgTags(updated);
+  } catch (err) {
+    $('#edit-error').textContent = 'Could not save: ' + err.message;
+  }
+}
+$('#edit-save').addEventListener('click', () => draft && sendTags('PUT', draft));
+$('#edit-reset').addEventListener('click', () => sendTags('DELETE'));
+function playAt(v, start) {
+  const t = Math.floor(start);
+  $('#dlg-yt').hidden = v.source === 'local';
+  $('#dlg-reveal').hidden = v.source !== 'local' || !desktop.canPick;
+  if (v.source === 'local') {
+    // Built-in player for files on this PC; "#t=" starts at the chosen map.
+    $('#player').innerHTML = `<video src="${esc(v.url)}#t=${t}" controls autoplay playsinline title="${esc(v.title)}"></video>`;
+    return;
+  }
+  $('#player').innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(v.id)}?autoplay=1&rel=0${t ? '&start=' + t : ''}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="${esc(v.title)}"></iframe>`;
+  $('#dlg-yt').href = `https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}&list=${encodeURIComponent(state.playlistId)}${t ? '&t=' + t + 's' : ''}`;
+}
+$('#dlg-map').addEventListener('click', (e) => {
+  const b = e.target.closest('.jump-btn');
+  const v = state.videos.find((x) => x.id === $('#dlg-map').dataset.id);
+  if (b && v) playAt(v, Number(b.dataset.start));
+});
+// The close event arrives a moment later; if a video was opened again by then, keep it.
+$('#dlg').addEventListener('close', () => {
+  if (!$('#dlg').open) $('#player').innerHTML = '';
+});
+$('#dlg-reveal').addEventListener('click', () => {
+  const v = currentVideo();
+  if (v) fetch('/api/reveal/' + encodeURIComponent(v.id), { method: 'POST' });
+});
+
+// ---------- Linked folders window ----------
+function folderStatus(text, ok = false) {
+  $('#folders-status').textContent = text;
+  $('#folders-status').classList.toggle('ok', ok);
+}
+async function loadFolders(rescan = false) {
+  const data = await (await fetch('/api/folders' + (rescan ? '?rescan' : ''), { cache: 'no-cache' })).json();
+  desktop.canPick = data.canPick;
+  $('#folders-pick').hidden = !data.canPick;
+  $('#folders-add').hidden = data.canPick;
+  $('#folders-list').innerHTML = data.folders.length
+    ? data.folders.map((f) => `<li><span class="name" title="${esc(f.path)}">${esc(f.path)}</span><span class="badge">${f.videos} ${f.videos === 1 ? 'video' : 'videos'}</span><button type="button" data-unlink="${esc(f.path)}" title="Unlink folder (files are not deleted)" aria-label="Unlink ${esc(f.path)}">×</button></li>`).join('')
+    : '<li class="more">No folders linked yet.</li>';
+}
+async function foldersChanged(message) {
+  await loadFolders();
+  await load({ background: true });
+  if (message) folderStatus(message, true);
+}
+async function postFolders(url, body) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+$('#folders-btn').addEventListener('click', async () => {
+  folderStatus('');
+  $('#folders-dlg').showModal();
+  try { await loadFolders(); } catch (err) { folderStatus('Could not load folders: ' + err.message); }
+});
+$('#folders-close').addEventListener('click', () => $('#folders-dlg').close());
+$('#folders-dlg').addEventListener('click', (e) => e.target === e.currentTarget && $('#folders-dlg').close());
+$('#folders-pick').addEventListener('click', async () => {
+  try {
+    const { folder } = await postFolders('/api/folders/pick');
+    if (folder) await foldersChanged('Linked ' + folder + '.');
+  } catch (err) { folderStatus(err.message); }
+});
+$('#folders-add').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    const { folder } = await postFolders('/api/folders', { path: $('#folders-path').value });
+    e.target.reset();
+    await foldersChanged('Linked ' + folder + '.');
+  } catch (err) { folderStatus(err.message); }
+});
+$('#folders-rescan').addEventListener('click', async () => {
+  await loadFolders(true);
+  await load({ background: true });
+  folderStatus('Folders rescanned.', true);
+});
+$('#folders-list').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-unlink]');
+  if (!b) return;
+  await fetch('/api/folders?path=' + encodeURIComponent(b.dataset.unlink), { method: 'DELETE' });
+  await foldersChanged('Unlinked. The files themselves were not touched.');
+});
+
+// ---------- Resizable player ----------
+// The popup is centred, so it grows on both sides: dragging the corner by
+// dx widens it by 2*dx, which keeps the handle under the pointer. Height
+// follows from the 16:9 player. The width is remembered between visits.
+const SIZE_KEY = 'tracer-vods.player-width';
+const MIN_W = 420;
+function maxPlayerWidth() {
+  const dlg = $('#dlg');
+  const chrome = dlg.offsetHeight - $('#player').offsetHeight; // tags, title, buttons
+  const byHeight = ((innerHeight - 32 - chrome) * 16) / 9;
+  return Math.max(MIN_W, Math.min(innerWidth - 32, byHeight));
+}
+function setPlayerWidth(w, save = true) {
+  if (w == null) {
+    $('#dlg').style.removeProperty('--dlg-w');
+  } else {
+    w = Math.round(Math.min(Math.max(w, MIN_W), maxPlayerWidth()));
+    $('#dlg').style.setProperty('--dlg-w', w + 'px');
+  }
+  if (!save) return;
+  try {
+    w == null ? localStorage.removeItem(SIZE_KEY) : localStorage.setItem(SIZE_KEY, String(w));
+  } catch {} // storage unavailable: the size just isn't remembered
+}
+try {
+  const saved = Number(localStorage.getItem(SIZE_KEY));
+  if (saved) $('#dlg').style.setProperty('--dlg-w', saved + 'px');
+} catch {}
+
+$('#resize-handle').addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  const handle = e.currentTarget;
+  const startX = e.clientX, startY = e.clientY;
+  const startW = $('#dlg').offsetWidth;
+  handle.setPointerCapture(e.pointerId);
+  document.body.classList.add('resizing');
+  $('#dlg').classList.add('resizing');
+  const move = (ev) => {
+    // Use whichever drag direction asks for more: sideways, or down (scaled to 16:9).
+    const dx = ev.clientX - startX, dy = ((ev.clientY - startY) * 16) / 9;
+    setPlayerWidth(startW + 2 * (Math.abs(dy) > Math.abs(dx) ? dy : dx), false);
+  };
+  const up = () => {
+    handle.removeEventListener('pointermove', move);
+    document.body.classList.remove('resizing');
+    $('#dlg').classList.remove('resizing');
+    setPlayerWidth($('#dlg').offsetWidth);
+  };
+  handle.addEventListener('pointermove', move);
+  handle.addEventListener('pointerup', up, { once: true });
+  handle.addEventListener('pointercancel', up, { once: true });
+});
+$('#resize-handle').addEventListener('dblclick', () => setPlayerWidth(null));
+// Keep a saved size inside the window when the window shrinks.
+addEventListener('resize', () => {
+  if ($('#dlg').open && $('#dlg').style.getPropertyValue('--dlg-w')) setPlayerWidth($('#dlg').offsetWidth, false);
+});
+$('#dlg-close').addEventListener('click', () => $('#dlg').close());
+$('#dlg').addEventListener('click', (e) => e.target === e.currentTarget && $('#dlg').close());
+
+$('#grid').addEventListener('click', (e) => {
+  const card = e.target.closest('.card');
+  if (card) {
+    const v = state.videos.find((x) => x.id === card.dataset.id);
+    openVideo(card.dataset.id, v ? startFor(v) : 0);
+  }
+});
+$('#map').addEventListener('change', (e) => { state.map = e.target.value; render(); });
+$('#player-filter').addEventListener('change', (e) => { state.player = e.target.value; render(); });
+document.querySelector('.toolbar .seg').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (b) { state.sort = b.dataset.sort; render(); }
+});
+$('#q').addEventListener('input', (e) => { state.q = e.target.value; render(); });
+
+const REFRESH_MS = 3 * 60 * 1000;
+let lastLoad = 0;
+
+async function load({ background = false } = {}) {
+  try {
+    const res = await fetch('/api/videos', { cache: 'no-cache' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || res.statusText);
+    lastLoad = Date.now();
+    // Only re-render when the playlist actually changed, so cards don't re-animate.
+    if (background && JSON.stringify(data.videos) === JSON.stringify(state.videos)) return;
+    state.videos = data.videos;
+    state.playlistId = data.playlist.id;
+    $('#pl-title').textContent = data.playlist.title;
+    $('#pl-sub').innerHTML = `Every VOD, by player and map · <a href="https://www.youtube.com/playlist?list=${encodeURIComponent(data.playlist.id)}" target="_blank" rel="noopener">view on YouTube</a>`;
+    render();
+  } catch (err) {
+    if (background) return; // keep showing the last good list
+    $('#pl-sub').textContent = 'Could not load the playlist.';
+    $('#grid').innerHTML = `<div class="state" style="grid-column:1/-1">${esc(err.message)}</div>`;
+  }
+}
+
+// ---------- Player list window ----------
+// Shows the list used for title matching; adding/removing updates it on the
+// server, then reloads the videos so their player tags follow straight away.
+const plist = { players: [], added: [], show: 'all', q: '' };
+const LIST_LIMIT = 400; // rows drawn at once; search narrows the rest
+
+async function loadPlayerList() {
+  const data = await (await fetch('/api/players', { cache: 'no-cache' })).json();
+  plist.players = data.players;
+  plist.added = data.added;
+  renderPlayerList();
+}
+function renderPlayerList() {
+  const mine = new Set(plist.added.map((p) => p.toLowerCase()));
+  const vods = {};
+  for (const v of state.videos) for (const p of v.players) vods[p.toLowerCase()] = (vods[p.toLowerCase()] || 0) + 1;
+  const q = plist.q.trim().toLowerCase();
+  const rows = plist.players.filter((p) => {
+    const k = p.toLowerCase();
+    if (plist.show === 'videos' && !vods[k]) return false;
+    if (plist.show === 'mine' && !mine.has(k)) return false;
+    return !q || k.includes(q);
+  });
+  $('#players-count').textContent = `${plist.players.length.toLocaleString()} players · ${plist.added.length} added by you`;
+  document.querySelectorAll('#players-dlg .seg button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.show === plist.show));
+  $('#players-list').innerHTML = rows.length
+    ? rows.slice(0, LIST_LIMIT).map((p) => {
+        const k = p.toLowerCase();
+        return `<li><span class="name">${esc(p)}</span>${mine.has(k) ? '<span class="badge mine">added by you</span>' : ''}${vods[k] ? `<span class="badge">${vods[k]} ${vods[k] === 1 ? 'VOD' : 'VODs'}</span>` : ''}<button type="button" data-remove-player="${esc(p)}" title="Remove from list" aria-label="Remove ${esc(p)}">×</button></li>`;
+      }).join('') + (rows.length > LIST_LIMIT ? `<li class="more">Showing ${LIST_LIMIT} of ${rows.length.toLocaleString()} · search to find others</li>` : '')
+    : '<li class="more">No players match.</li>';
+}
+function playerStatus(text, ok = false) {
+  $('#players-status').textContent = text;
+  $('#players-status').classList.toggle('ok', ok);
+}
+async function changePlayers(method, name) {
+  try {
+    const res = await fetch(method === 'POST' ? '/api/players' : '/api/players?name=' + encodeURIComponent(name), {
+      method,
+      headers: method === 'POST' ? { 'Content-Type': 'application/json' } : {},
+      body: method === 'POST' ? JSON.stringify({ name }) : undefined,
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || res.statusText);
+    tagOptions = null; // tag editor suggestions reload with the new list
+    await load({ background: true });
+    await loadPlayerList();
+    return data.changed;
+  } catch (err) {
+    playerStatus('Something went wrong: ' + err.message);
+    return null;
+  }
+}
+
+$('#players-btn').addEventListener('click', async () => {
+  playerStatus('');
+  $('#players-dlg').showModal();
+  $('#players-new').focus();
+  try { await loadPlayerList(); } catch (err) { $('#players-count').textContent = 'Could not load the list.'; }
+});
+$('#players-close').addEventListener('click', () => $('#players-dlg').close());
+$('#players-dlg').addEventListener('click', (e) => e.target === e.currentTarget && $('#players-dlg').close());
+$('#players-q').addEventListener('input', (e) => { plist.q = e.target.value; renderPlayerList(); });
+$('#players-dlg .seg').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (b) { plist.show = b.dataset.show; renderPlayerList(); }
+});
+$('#players-add').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = $('#players-new').value.trim();
+  if (!name) return;
+  const changed = await changePlayers('POST', name);
+  if (changed === null) return;
+  playerStatus(changed ? `Added ${name}.` : `${name} is already in the list.`, changed);
+  e.target.reset();
+  plist.q = name; $('#players-q').value = name; renderPlayerList(); // show where it went
+});
+$('#players-list').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-remove-player]');
+  if (!b) return;
+  const name = b.dataset.removePlayer;
+  b.disabled = true;
+  if (await changePlayers('DELETE', name)) playerStatus(`Removed ${name}. Add it again to undo.`);
+});
+
+// ---------- Update button ----------
+// Green when GitHub has a newer release; clicking downloads it (or opens the
+// releases page when already up to date).
+let update = null;
+async function checkUpdate() {
+  try {
+    update = await (await fetch('/api/update', { cache: 'no-cache' })).json();
+  } catch {
+    return;
+  }
+  const btn = $('#update-btn');
+  btn.classList.toggle('update-available', Boolean(update.available));
+  const label = update.available
+    ? `Update available: v${update.latest} (you have v${update.current}). Click to download.`
+    : update.latest
+      ? `Up to date (v${update.current}). Click to see releases.`
+      : `Version ${update.current}${update.error ? ' · could not check for updates' : ''}`;
+  btn.title = label;
+  btn.setAttribute('aria-label', label);
+}
+$('#update-btn').addEventListener('click', () => {
+  if (!update) return;
+  window.open(update.available ? update.download : update.page, '_blank', 'noopener');
+});
+
+readHash();
+load();
+loadFolders().catch(() => {});
+checkUpdate();
+setInterval(checkUpdate, 6 * 60 * 60 * 1000);
+// Re-check the playlist every few minutes while the tab is visible,
+// and straight away when returning to a tab that has gone stale.
+setInterval(() => document.visibilityState === 'visible' && load({ background: true }), REFRESH_MS);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && Date.now() - lastLoad > REFRESH_MS) load({ background: true });
+});
+</script>
+</body>
+</html>

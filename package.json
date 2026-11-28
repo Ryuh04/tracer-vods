@@ -1,0 +1,43 @@
+{
+  "name": "tracer-vods",
+  "productName": "Tracer VODs",
+  "version": "1.0.0",
+  "description": "Overwatch VOD browser, filtered by player and map",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.mjs",
+  "repository": "github:Ryuh04/tracer-vods",
+  "updateRepo": "Ryuh04/tracer-vods",
+  "scripts": {
+    "start": "node server.mjs",
+    "app": "electron .",
+    "dist": "electron-builder --win portable --publish never",
+    "release": "node scripts/release.mjs"
+  },
+  "build": {
+    "appId": "local.tracer-vods",
+    "productName": "Tracer VODs",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron/**",
+      "server.mjs",
+      "local.mjs",
+      "public/**",
+      "api/src/youtube.mjs",
+      "api/src/players.json",
+      "package.json"
+    ],
+    "win": {
+      "icon": "electron/icon.png"
+    },
+    "portable": {
+      "artifactName": "Tracer-VODs.exe"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  }
+}
